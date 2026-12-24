@@ -1,3 +1,4 @@
+import { moreRoutes } from "./more.js";
 import { uploadRoutes } from "./uploads.js";
 import { firebaseRoutes } from "./firebase.js";
 import { features } from "./features.js";
@@ -81,5 +82,6 @@ features(app, allow, fail);
 
 firebaseRoutes(app, allow);
 uploadRoutes(app, allow);
+moreRoutes(app, allow, fail);
 app.use((err, req, res, next) => { console.error(err); fail(res, err.status || 500, "Request failed"); });
 app.listen(process.env.PORT, () => console.log("API on http://localhost:" + process.env.PORT));

@@ -82,8 +82,8 @@ export function features(app, allow, fail) {
   app.patch("/api/exchanges/:id/status", any, async (req, res) => {
     const status = req.body?.status, from = moves[req.user.role][status];
     if (!from) return fail(res, 403, "Not allowed");
-    const [x] = await q(`update exchanges set status=$1 where id=$2 and status = any($3)
-      and ($4::boolean or user_id=$5) returning *`, [status, num(req.params.id), from, req.user.role === "admin", req.user.id]);
+    const [x] = await q(`update exchanges set status=$1, reply=coalesce($6,reply) where id=$2 and status = any($3)
+      and ($4::boolean or user_id=$5) returning *`, [status, num(req.params.id), from, req.user.role === "admin", req.user.id, req.body.reply || null]);
     x ? res.json(x) : fail(res, 409, "Cannot change this request");
   });
 }
