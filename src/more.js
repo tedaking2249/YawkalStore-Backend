@@ -1,3 +1,4 @@
+import jwt from "jsonwebtoken";
 import rateLimit from "express-rate-limit";
 import { q } from "./db.js";
 
@@ -9,7 +10,11 @@ export function moreRoutes(app, allow, fail) {
   app.post("/api/events", rateLimit({ windowMs: 60000, limit: 120 }), async (req, res) => {
     const { type, detail } = req.body || {};
     if (!types.includes(type)) return fail(res, 400, "Unknown event");
-    await q("insert into events (type,detail) values ($1,$2)", [type, String(detail ?? "").slice(0, 200)]);
+    let who = null;
+    try { who = jwt.verify(req.headers.authorization.split(" ")[1], process.env.JWT_SECRET); } catch {}
+    const [user] = who ? await q("select id,role from users where id=$1", [who.id]) : [];
+    if (user?.role !== "admin")
+      await q("insert into events (user_id,type,detail) values ($1,$2,$3)", [user?.id ?? null, type, String(detail ?? "").slice(0, 200)]);
     res.status(204).end();
   });
   app.get("/api/analytics", admin, async (req, res) => {

@@ -1,3 +1,4 @@
+import { finalRoutes } from "./final.js";
 import { moreRoutes } from "./more.js";
 import { uploadRoutes } from "./uploads.js";
 import { firebaseRoutes } from "./firebase.js";
@@ -11,6 +12,7 @@ import jwt from "jsonwebtoken";
 import { q } from "./db.js";
 
 const app = express();
+app.set("trust proxy", 1); // real visitor addresses behind the host
 app.use(helmet(), cors({ origin: process.env.CLIENT_URL }), express.json({ limit: "1mb" }));
 const limit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30 });
 const fail = (res, code, error) => res.status(code).json({ error });
@@ -83,5 +85,6 @@ features(app, allow, fail);
 firebaseRoutes(app, allow);
 uploadRoutes(app, allow);
 moreRoutes(app, allow, fail);
+finalRoutes(app, allow, fail);
 app.use((err, req, res, next) => { console.error(err); fail(res, err.status || 500, "Request failed"); });
 app.listen(process.env.PORT, () => console.log("API on http://localhost:" + process.env.PORT));
