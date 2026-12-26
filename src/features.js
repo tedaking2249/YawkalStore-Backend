@@ -57,7 +57,7 @@ export function features(app, allow, fail) {
     const b = req.body || {};
     if (!b.brand || !b.model || !b.condition) return fail(res, 400, "Phone details required");
     const [x] = await q(`insert into exchanges (user_id,product_id,wanted,price,brand,model,ram,storage,condition,battery,notes,photo)
-      select $1,id,brand||' '||name,price,$3,$4,$5,$6,$7,$8,$9,$10 from products where id=$2 and exchange='yes' returning *`,
+      select $1,id,brand||' '||name,price,$3,$4,$5,$6,$7,$8,$9,$10 from products where id=$2 and exchange='yes' and not sold returning *`,
       [req.user.id, num(b.productId), b.brand, b.model, b.ram || null, b.storage || null, b.condition,
         num(b.battery) || null, b.notes || null, b.photo || null]);
     x ? res.status(201).json(x) : fail(res, 400, "This product cannot be exchanged");

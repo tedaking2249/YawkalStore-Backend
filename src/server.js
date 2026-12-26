@@ -61,8 +61,17 @@ app.get("/api/products", async (req, res) => res.json(await q("select * from pro
 app.post("/api/products", allow("admin"), async (req, res) => {
   if (!valid(req.body)) return fail(res, 400, "Missing or invalid product fields");
   const [p] = await q(`insert into products (${fields}) values (${marks}) returning *`, values(req.body));
-  await postToTelegram(p);
   res.status(201).json(p);
+});
+app.post("/api/products/:id/announce", allow("admin"), async (req, res) => {
+  const [p] = await q("select * from products where id=$1", [Number(req.params.id) || 0]);
+  if (!p) return fail(res, 404, "Not found");
+  await postToTelegram(p);
+  res.json({ ok: true });
+});
+app.put("/api/products/:id/sold", allow("admin"), async (req, res) => {
+  const [p] = await q("update products set sold=$1 where id=$2 returning sold", [req.body?.sold === true, Number(req.params.id) || 0]);
+  p ? res.json(p) : fail(res, 404, "Not found");
 });
 app.put("/api/products/:id", allow("admin"), async (req, res) => {
   if (!valid(req.body)) return fail(res, 400, "Missing or invalid product fields");
