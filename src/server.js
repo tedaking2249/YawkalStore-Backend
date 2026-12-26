@@ -1,3 +1,4 @@
+import { postToTelegram } from "./telegram.js";
 import { validate, qualityRoutes } from "./quality.js";
 import { finalRoutes } from "./final.js";
 import { moreRoutes } from "./more.js";
@@ -60,6 +61,7 @@ app.get("/api/products", async (req, res) => res.json(await q("select * from pro
 app.post("/api/products", allow("admin"), async (req, res) => {
   if (!valid(req.body)) return fail(res, 400, "Missing or invalid product fields");
   const [p] = await q(`insert into products (${fields}) values (${marks}) returning *`, values(req.body));
+  await postToTelegram(p);
   res.status(201).json(p);
 });
 app.put("/api/products/:id", allow("admin"), async (req, res) => {
