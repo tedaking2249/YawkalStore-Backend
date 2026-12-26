@@ -1,4 +1,4 @@
-import { postToTelegram } from "./telegram.js";
+import { postToTelegram, updateTelegram } from "./telegram.js";
 import { validate, qualityRoutes } from "./quality.js";
 import { finalRoutes } from "./final.js";
 import { moreRoutes } from "./more.js";
@@ -66,12 +66,15 @@ app.post("/api/products", allow("admin"), async (req, res) => {
 app.post("/api/products/:id/announce", allow("admin"), async (req, res) => {
   const [p] = await q("select * from products where id=$1", [Number(req.params.id) || 0]);
   if (!p) return fail(res, 404, "Not found");
-  await postToTelegram(p);
+  const sent = await postToTelegram(p);
+  if (sent) await q("update products set tg_id=$1, tg_kind=$2 where id=$3", [sent.id, sent.kind, p.id]);
   res.json({ ok: true });
 });
 app.put("/api/products/:id/sold", allow("admin"), async (req, res) => {
-  const [p] = await q("update products set sold=$1 where id=$2 returning sold", [req.body?.sold === true, Number(req.params.id) || 0]);
-  p ? res.json(p) : fail(res, 404, "Not found");
+  const [p] = await q("update products set sold=$1 where id=$2 returning *", [req.body?.sold === true, Number(req.params.id) || 0]);
+  if (!p) return fail(res, 404, "Not found");
+  await updateTelegram(p);
+  res.json({ sold: p.sold });
 });
 app.put("/api/products/:id", allow("admin"), async (req, res) => {
   if (!valid(req.body)) return fail(res, 400, "Missing or invalid product fields");

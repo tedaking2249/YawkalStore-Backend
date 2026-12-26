@@ -1,5 +1,8 @@
-// Posts a new listing to the Telegram channel. A failure never blocks saving the product.
-export async function postToTelegram(p) {
+// Posts listings to the Telegram channel and updates them. A failure never blocks saving.
+export const postToTelegram = p => publish(p);
+export const updateTelegram = p => p?.tg_id ? publish(p, { id: p.tg_id, kind: p.tg_kind }) : null;
+
+async function publish(p, old) {
   const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_ID: chat, CLIENT_URL: site } = process.env;
   if (!token || !chat || !p) return;
   // Telegram HTML needs these three characters escaped
@@ -31,7 +34,7 @@ export async function postToTelegram(p) {
       row("\u{1F50B}", "Battery health", i.battery ? i.battery + "%" : ""), row("\u{1F4F1}", "Screen condition", i.screen),
       row("\u{1F527}", "Repairs", i.repairs || "None"), row("\u{1F510}", "IMEI checked", i.imei === "yes" ? "Yes" : "No")]) : [])
   ];
-  const text = [
+  let text = [
     "\u{1F195} <b>NEW ARRIVAL</b>",
     `\u{1F4F1} <b>${esc(p.brand + " " + p.name)}</b>`,
     "",
@@ -45,6 +48,9 @@ export async function postToTelegram(p) {
     "\u2708\uFE0F <b>Telegram:</b> @madot1234",
     "\u{1F3EA} <b>Yawkal Mobile</b>"
   ].join("\n");
+
+  if (p.sold) text = "\u274C <b>SOLD OUT</b> \u274C\n\n" + text.replace("\u{1F195} <b>NEW ARRIVAL</b>\n", "");
+  const visible = v => v.replace(/<[^>]+>/g, "").replace(/&(amp|lt|gt);/g, "x").length;
 
   const buttons = [[{ text: "\u{1F4AC} Telegram", url: "https://t.me/madot1234" },
     { text: "\u{1F7E2} WhatsApp", url: "https://wa.me/251946366666" }]];
@@ -62,18 +68,28 @@ export async function postToTelegram(p) {
       { method: "POST", body: form, signal: AbortSignal.timeout(8000) });
     const out = await res.json();
     if (!out.ok) console.error("Telegram:", out.description);
-    return out.ok;
+    return out.ok ? out.result.message_id : null;
   };
 
   try {
+    if (old) {
+      let next = text;
+      if (old.kind === "caption" && visible(next) > 1024)
+        next = (p.sold ? "\u274C <b>SOLD OUT</b>\n\n" : "") + `<b>${esc(p.brand + " " + p.name)}</b>\n${etb(price)}`;
+      await send(old.kind === "caption" ? "editMessageCaption" : "editMessageText",
+        [["message_id", String(old.id)], [old.kind, next]]);
+      return;
+    }
     const data = /^data:(image\/\w+);base64,(.+)$/.exec(p.image || "");
     const photo = data ? ["photo", new Blob([Buffer.from(data[2], "base64")], { type: data[1] }), "listing.jpg"]
       : p.image?.startsWith("https://") ? ["photo", p.image] : null;
     // Photo captions are limited to 1024 characters, so long posts go in a second message
-    const length = text.replace(/<[^>]+>/g, "").replace(/&(amp|lt|gt);/g, "x").length;
-    if (photo && length <= 1024) { if (await send("sendPhoto", [photo, ["caption", text]])) return; }
-    else if (photo) await send("sendPhoto", [photo]);
-    await send("sendMessage", [["text", text]]);
+    if (photo && visible(text) <= 1024) {
+      const id = await send("sendPhoto", [photo, ["caption", text]]);
+      if (id) return { id, kind: "caption" };
+    } else if (photo) await send("sendPhoto", [photo]);
+    const id = await send("sendMessage", [["text", text]]);
+    if (id) return { id, kind: "text" };
   } catch (e) {
     console.error("Telegram post failed:", e.name);
   }
