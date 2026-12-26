@@ -46,6 +46,18 @@ export function qualityRoutes(app, allow, fail) {
     p ? res.json(p) : fail(res, 404, "Not found");
   });
 
+  app.put("/api/products/:id/details", admin, async (req, res) => {
+    const names = { display: "Display", processor: "Processor", rear: "Rear camera", front: "Front camera",
+      battery: "Battery", os: "Operating system" };
+    const details = {};
+    for (const [field, label] of Object.entries(names)) {
+      const value = String(req.body?.[field] || "").trim().slice(0, 60);
+      if (value) details[label] = value;
+    }
+    const [p] = await q("update products set details=$1 where id=$2 returning details", [details, num(req.params.id)]);
+    p ? res.json(p) : fail(res, 404, "Not found");
+  });
+
   app.get("/api/repairs", any, async (req, res) => res.json(await q(`
     select r.*, to_char(r.visit_date,'YYYY-MM-DD') as visit_date, u.name from repairs r join users u on u.id=r.user_id
     where $1::boolean or r.user_id=$2 order by r.id desc`, [req.user.role === "admin", req.user.id])));
