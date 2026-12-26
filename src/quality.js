@@ -33,7 +33,10 @@ export function qualityRoutes(app, allow, fail) {
   app.put("/api/products/:id/inspection", admin, async (req, res) => {
     const { grade, battery, screen, repairs, imei } = req.body || {};
     let report = null;
-    if (grade) {
+    if (grade === "New") {
+      const text = (v, max) => String(v || "").slice(0, max);
+      report = { grade, warranty: text(req.body.warranty, 30), sealed: text(req.body.sealed, 30), box: text(req.body.box, 200) };
+    } else if (grade) {
       if (!["A", "B", "C"].includes(grade)) return fail(res, 400, "Grade must be A, B or C");
       if (battery && !(Number(battery) >= 1 && Number(battery) <= 100)) return fail(res, 400, "Battery health must be 1 to 100");
       report = { grade, battery: Number(battery) || null, screen: String(screen || "").slice(0, 60),
