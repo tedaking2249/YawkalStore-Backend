@@ -1,6 +1,38 @@
+import sharp from "sharp";
 // Posts listings to the Telegram channel and updates them. A failure never blocks saving.
 export const postToTelegram = p => publish(p);
 export const updateTelegram = p => p?.tg_id ? publish(p, { id: p.tg_id, kind: p.tg_kind }) : null;
+
+// SOLD OUT is drawn as lines, so no font is needed on the server
+const letters = {
+  S: ["6,1 5,0 1,0 0,1 0,4 1,5 5,5 6,6 6,9 5,10 1,10 0,9"], O: ["1,0 5,0 6,1 6,9 5,10 1,10 0,9 0,1 1,0"],
+  L: ["0,0 0,10 6,10"], D: ["0,0 4,0 6,2 6,8 4,10 0,10 0,0"], U: ["0,0 0,9 1,10 5,10 6,9 6,0"], T: ["0,0 6,0", "3,0 3,10"]
+};
+export async function stamp(input) {
+  const { data, info } = await sharp(input).rotate().resize({ width: 1080 }).jpeg().toBuffer({ resolveWithObject: true });
+  const { width: w, height: h } = info, diagonal = Math.hypot(w, h);
+  const scale = Math.min(w, h) * 1.05 / 59, angle = -Math.atan2(h, w) * 180 / Math.PI;
+  let x = 0, word = "";
+  for (const c of "SOLD OUT") {
+    if (c === " ") { x += 5; continue; }
+    word += letters[c].map(points => `<polyline transform="translate(${x} 0)" points="${points}"/>`).join("");
+    x += 8;
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
+    <g transform="translate(${w / 2} ${h / 2}) rotate(${angle})">
+      <rect x="${-diagonal}" y="${-8.5 * scale}" width="${2 * diagonal}" height="${17 * scale}" fill="#dc2626" opacity="0.88"/>
+      <g transform="scale(${scale}) translate(-29.5 -5)" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${word}</g>
+    </g></svg>`;
+  return sharp(data).composite([{ input: Buffer.from(svg) }]).jpeg({ quality: 85 }).toBuffer();
+}
+
+async function photoBytes(image) {
+  const data = /^data:image\/\w+;base64,(.+)$/.exec(image || "");
+  if (data) return Buffer.from(data[1], "base64");
+  if (!image?.startsWith("https://")) return null;
+  const res = await fetch(image, { signal: AbortSignal.timeout(8000) });
+  return res.ok ? Buffer.from(await res.arrayBuffer()) : null;
+}
 
 async function publish(p, old) {
   const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_ID: chat, CLIENT_URL: site } = process.env;
@@ -71,23 +103,37 @@ async function publish(p, old) {
     return out.ok ? out.result.message_id : null;
   };
 
+  // A photo caption holds 1024 characters, so drop the description if it does not fit
+  const fit = value => {
+    if (visible(value) <= 1024) return value;
+    const shorter = value.replace(/\n\n\u{1F4DD} <b>Details<\/b>\n[\s\S]*?(?=\n\u2501)/u, "");
+    return visible(shorter) <= 1024 ? shorter
+      : (p.sold ? "\u274C <b>SOLD OUT</b>\n\n" : "") + `<b>${esc(p.brand + " " + p.name)}</b>\n${etb(price)}`;
+  };
+
   try {
+    let bytes = null;
+    try {
+      bytes = await photoBytes(p.image);
+      if (bytes && p.sold) bytes = await stamp(bytes);
+    } catch (e) {
+      console.error("Telegram photo:", e.message);
+    }
+    const file = bytes && new Blob([bytes], { type: "image/jpeg" });
     if (old) {
-      let next = text;
-      if (old.kind === "caption" && visible(next) > 1024)
-        next = (p.sold ? "\u274C <b>SOLD OUT</b>\n\n" : "") + `<b>${esc(p.brand + " " + p.name)}</b>\n${etb(price)}`;
-      await send(old.kind === "caption" ? "editMessageCaption" : "editMessageText",
-        [["message_id", String(old.id)], [old.kind, next]]);
+      if (old.kind !== "caption")
+        await send("editMessageText", [["message_id", String(old.id)], ["text", text]]);
+      else if (file)
+        await send("editMessageMedia", [["message_id", String(old.id)],
+          ["media", JSON.stringify({ type: "photo", media: "attach://file", caption: fit(text), parse_mode: "HTML" })],
+          ["file", file, "listing.jpg"]]);
+      else await send("editMessageCaption", [["message_id", String(old.id)], ["caption", fit(text)]]);
       return;
     }
-    const data = /^data:(image\/\w+);base64,(.+)$/.exec(p.image || "");
-    const photo = data ? ["photo", new Blob([Buffer.from(data[2], "base64")], { type: data[1] }), "listing.jpg"]
-      : p.image?.startsWith("https://") ? ["photo", p.image] : null;
-    // Photo captions are limited to 1024 characters, so long posts go in a second message
-    if (photo && visible(text) <= 1024) {
-      const id = await send("sendPhoto", [photo, ["caption", text]]);
+    if (file) {
+      const id = await send("sendPhoto", [["photo", file, "listing.jpg"], ["caption", fit(text)]]);
       if (id) return { id, kind: "caption" };
-    } else if (photo) await send("sendPhoto", [photo]);
+    }
     const id = await send("sendMessage", [["text", text]]);
     if (id) return { id, kind: "text" };
   } catch (e) {
