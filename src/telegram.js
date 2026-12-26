@@ -1,30 +1,6 @@
-import sharp from "sharp";
 // Posts listings to the Telegram channel and updates them. A failure never blocks saving.
 export const postToTelegram = p => publish(p);
 export const updateTelegram = p => p?.tg_id ? publish(p, { id: p.tg_id, kind: p.tg_kind }) : null;
-
-// SOLD OUT is drawn as lines, so no font is needed on the server
-const letters = {
-  S: ["6,1 5,0 1,0 0,1 0,4 1,5 5,5 6,6 6,9 5,10 1,10 0,9"], O: ["1,0 5,0 6,1 6,9 5,10 1,10 0,9 0,1 1,0"],
-  L: ["0,0 0,10 6,10"], D: ["0,0 4,0 6,2 6,8 4,10 0,10 0,0"], U: ["0,0 0,9 1,10 5,10 6,9 6,0"], T: ["0,0 6,0", "3,0 3,10"]
-};
-export async function stamp(input) {
-  const { data, info } = await sharp(input).rotate().resize({ width: 1080 }).jpeg().toBuffer({ resolveWithObject: true });
-  const { width: w, height: h } = info, diagonal = Math.hypot(w, h);
-  const scale = Math.min(w, h) * 1.05 / 59, angle = -Math.atan2(h, w) * 180 / Math.PI;
-  let x = 0, word = "";
-  for (const c of "SOLD OUT") {
-    if (c === " ") { x += 5; continue; }
-    word += letters[c].map(points => `<polyline transform="translate(${x} 0)" points="${points}"/>`).join("");
-    x += 8;
-  }
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
-    <g transform="translate(${w / 2} ${h / 2}) rotate(${angle})">
-      <rect x="${-diagonal}" y="${-8.5 * scale}" width="${2 * diagonal}" height="${17 * scale}" fill="#dc2626" opacity="0.88"/>
-      <g transform="scale(${scale}) translate(-29.5 -5)" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${word}</g>
-    </g></svg>`;
-  return sharp(data).composite([{ input: Buffer.from(svg) }]).jpeg({ quality: 85 }).toBuffer();
-}
 
 async function photoBytes(image) {
   const data = /^data:image\/\w+;base64,(.+)$/.exec(image || "");
@@ -81,7 +57,10 @@ async function publish(p, old) {
     "\u{1F3EA} <b>Yawkal Mobile</b>"
   ].join("\n");
 
-  if (p.sold) text = "\u274C <b>SOLD OUT</b> \u274C\n\n" + text.replace("\u{1F195} <b>NEW ARRIVAL</b>\n", "");
+  // Diagonal SOLD OUT made of large letter symbols. \u2800 is a blank that Telegram does not trim.
+  const stampText = ["\u{1F1F9}", "\u{1F1FA}", "\u{1F1F4}", "\u{1F7E5}", "\u{1F1E9}", "\u{1F1F1}", "\u{1F1F4}", "\u{1F1F8}"]
+    .map((letter, i) => "\u2800".repeat((7 - i) * 2) + "\u{1F7E5}" + letter + "\u{1F7E5}").join("\n");
+  if (p.sold) text = stampText + "\n\n" + text.replace("\u{1F195} <b>NEW ARRIVAL</b>\n", "");
   const visible = v => v.replace(/<[^>]+>/g, "").replace(/&(amp|lt|gt);/g, "x").length;
 
   const buttons = [[{ text: "\u{1F4AC} Telegram", url: "https://t.me/madot1234" },
@@ -115,7 +94,6 @@ async function publish(p, old) {
     let bytes = null;
     try {
       bytes = await photoBytes(p.image);
-      if (bytes && p.sold) bytes = await stamp(bytes);
     } catch (e) {
       console.error("Telegram photo:", e.message);
     }
