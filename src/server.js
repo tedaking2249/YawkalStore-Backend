@@ -15,7 +15,7 @@ import { q } from "./db.js";
 
 const app = express();
 app.set("trust proxy", 1); // real visitor addresses behind the host
-app.use(helmet(), cors({ origin: [process.env.CLIENT_URL, "https://localhost"] }), express.json({ limit: "1mb" }), validate);
+app.use(helmet(), cors({ origin: [process.env.CLIENT_URL, "https://localhost", "capacitor://localhost"] }), express.json({ limit: "1mb" }), validate);
 const limit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30 });
 const fail = (res, code, error) => res.status(code).json({ error });
 const session = u => ({ token: jwt.sign({ id: u.id }, process.env.JWT_SECRET, { expiresIn: "7d" }),
