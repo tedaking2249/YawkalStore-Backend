@@ -60,7 +60,7 @@ async function publish(p, old) {
   // Diagonal SOLD OUT made of large letter symbols. \u2800 is a blank that Telegram does not trim.
   const stampText = ["\u{1F1F9}", "\u{1F1FA}", "\u{1F1F4}", "\u{1F7E5}", "\u{1F1E9}", "\u{1F1F1}", "\u{1F1F4}", "\u{1F1F8}"]
     .map((letter, i) => "\u2800".repeat((7 - i) * 2) + "\u{1F7E5}" + letter + "\u{1F7E5}").join("\n");
-  if (p.sold) text = stampText + "\n\n" + text.replace("\u{1F195} <b>NEW ARRIVAL</b>\n", "");
+  if (p.sold) text = "\u274C <b>SOLD OUT</b>\n\n" + text.replace("\u{1F195} <b>NEW ARRIVAL</b>\n", "");
   const visible = v => v.replace(/<[^>]+>/g, "").replace(/&(amp|lt|gt);/g, "x").length;
 
   const buttons = [[{ text: "\u{1F4AC} Telegram", url: "https://t.me/madot1234" },
@@ -100,7 +100,10 @@ async function publish(p, old) {
     const file = bytes && new Blob([bytes], { type: "image/jpeg" });
     if (old) {
       if (old.kind !== "caption")
-        await send("editMessageText", [["message_id", String(old.id)], ["text", text]]);
+        await send("editMessageText", [["message_id", String(old.id)], ["text", text],
+          ["link_preview_options", JSON.stringify(p.sold && site?.startsWith("https://")
+            ? { url: site + "/sold-stamp.png", prefer_large_media: true, show_above_text: true }
+            : { is_disabled: true })]]);
       else if (file)
         await send("editMessageMedia", [["message_id", String(old.id)],
           ["media", JSON.stringify({ type: "photo", media: "attach://file", caption: fit(text), parse_mode: "HTML" })],
